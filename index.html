@@ -849,9 +849,9 @@ function detailEl(t){
   f.appendChild(el("div",null,v));w.appendChild(f)};
  const commit=async(full)=>{touch(t);await save();full?render():null};
  const bar=el("div","dbar");
- bar.appendChild(el("div","dhint",OPEN.size>1
-  ?"Sorting is paused while rows are open"
-  :"Changes save as you make them · sorting resumes when you close"));
+ // Keep a node here even though the text is now constant: .dbar is
+ // justify-content:space-between, so dropping it would shove Done to the left.
+ bar.appendChild(el("div","dhint","Changes save as you make them"));
  const dn=el("button","pri","Done");
  dn.onclick=closeRow;
  bar.appendChild(dn);
@@ -914,9 +914,9 @@ function detailEl(t){
  sel("Effort","effort",EFFORTS,true);
  sel("Priority","prio",PRIOS,true);
  parentSel();
- const ta=document.createElement("textarea");ta.rows=2;ta.value=t.notes||"";ta.style.width="100%";
+ const ta=document.createElement("textarea");ta.rows=6;ta.value=t.notes||"";ta.style.width="100%";
  ta.onchange=async()=>{t.notes=ta.value;await commit(false)};
- fld("My read",ta,true);
+ fld("Notes",ta,true);
 
  const r=el("div","row2");
  const pin=el("button",null,t.pin?"★ Pinned — unpin":"Pin (big heat boost)");
@@ -950,12 +950,18 @@ function detailEl(t){
  const dn2=el("button","pri","Done");dn2.onclick=closeRow;r.appendChild(dn2);
  fld("Actions",r,true);
 
- ro("ID",t.id);ro("Source",t.src);ro("Wrike folder",t.folder);
+ // Hidden from the detail view ONLY. Every field is still on the task, still
+ // exports to CSV and backup, still syncs, and the timestamps still drive heat
+ // scoring and the sync merge. Delete a name from HIDEROWS to bring that row back.
+ const HIDEROWS={"ID":1,"Source":1,"Wrike folder":1,"Added":1,"Last touched":1,"Raw source":1};
+ const row=(k,v)=>{if(!HIDEROWS[k])ro(k,v)};
+ row("ID",t.id);row("Source",t.src);row("Wrike folder",t.folder);
  ro("Original status",t.rawStatus);
- ro("Added",t.created?fmtWhen(t.created)+" · "+fmtAgo(t.created):"");
- ro("Last touched",t.touched?fmtWhen(t.touched)+" · "+fmtAgo(t.touched):"");
+ row("Added",t.created?fmtWhen(t.created)+" · "+fmtAgo(t.created):"");
+ row("Last touched",t.touched?fmtWhen(t.touched)+" · "+fmtAgo(t.touched):"");
  ro("Cross-ref",t.xref);
- if(t.raw&&t.raw!==t.title){const f=el("div","fld");f.style.gridColumn="1/-1";
+ if(!HIDEROWS["Raw source"]&&t.raw&&t.raw!==t.title){
+  const f=el("div","fld");f.style.gridColumn="1/-1";
   f.appendChild(el("div","k","Raw source — never edited"));
   f.appendChild(el("div","raw",t.raw));w.appendChild(f)}
  return w
