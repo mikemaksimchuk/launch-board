@@ -1923,6 +1923,10 @@ html[data-theme="dark"] .lbxevt{color:var(--text)}
   cursor:pointer;white-space:nowrap}
 .lbxevprepc input{cursor:pointer;margin:0}
 .lbxevprepc:hover{color:var(--teal)}
+/* struck out because "Wrike not needed" is ticked */
+.lbxevprepc.moot{opacity:.45;text-decoration:line-through;cursor:not-allowed}
+.lbxevprepc.moot:hover{color:var(--muted)}
+.lbxevprepc.moot input{cursor:not-allowed}
 @media(max-width:620px){
   .lbxevprep{gap:4px 0}
   .lbxevprepg{align-items:flex-start;flex-direction:column;gap:4px}
@@ -3323,17 +3327,41 @@ async function evFormSave(){
    DIFFERENT boxes on the same event between syncs is still last-write-
    wins on the whole record — the same rule the title and dates already
    live under, not a new hazard introduced here.
+
+   Ticking "Wrike not needed" strikes out and disables the two boxes that
+   are ABOUT Wrike, and only those. "Rental car" and "Hotel" are travel
+   logistics with no bearing on whether a Wrike request is required, so
+   they stay live. The 4th column below is what marks a box as moot.
+
+   Striking a box does NOT clear its stored value: untick "Wrike not
+   needed" and whatever was ticked before comes back. Discarding it
+   silently would lose a fact the user entered.
    --------------------------------------------------------------- */
 var EVPREP=[
-  ["car",     "Rental car needed",         "pre"],
-  ["hotel",   "Hotel needed",              "pre"],
-  ["wrike",   "Wrike request completed",   "pre"],
-  ["nowrike", "Wrike not needed",          "pre"],
-  ["post",    "Post-trip Wrike completed", "post"]
+  /*  key        label                        group   moot when no-Wrike */
+  ["car",     "Rental car needed",         "pre",  false],
+  ["hotel",   "Hotel needed",              "pre",  false],
+  ["wrike",   "Wrike request completed",   "pre",  true ],
+  ["nowrike", "Wrike not needed",          "pre",  false],
+  ["post",    "Post-trip Wrike completed", "post", true ]
 ];
 function evPrepBox(ev){
   if(!ev.prep||typeof ev.prep!=="object"||Array.isArray(ev.prep))ev.prep={};
-  var wrap=E("div","lbxevprep");
+  var wrap=E("div","lbxevprep"), reg=Object.create(null);
+
+  /* Applied in place rather than by redrawing, so ticking a box cannot
+     scroll the page or collapse the event under the pointer. */
+  function applyMoot(){
+    var off=!!ev.prep.nowrike;
+    EVPREP.forEach(function(p){
+      if(!p[3])return;
+      var r=reg[p[0]]; if(!r)return;
+      if(off)r.lab.classList.add("moot"); else r.lab.classList.remove("moot");
+      r.cb.disabled=off;
+      r.lab.title=off?"Not needed — “Wrike not needed” is ticked":"";
+    });
+  }
+
   function group(label,which){
     var items=EVPREP.filter(function(p){return p[2]===which});
     if(!items.length)return null;
@@ -3349,17 +3377,20 @@ function evPrepBox(ev){
       cb.onchange=async function(){
         if(cb.checked)ev.prep[p[0]]=true; else delete ev.prep[p[0]];
         ev.touched=lbxNow();
+        if(p[0]==="nowrike")applyMoot();
         try{ if(typeof save==="function")await save(); }catch(e){}
       };
       lab.appendChild(cb);
       lab.appendChild(E("span",null,p[1]));
       g.appendChild(lab);
+      reg[p[0]]={lab:lab,cb:cb};
     });
     return g;
   }
   var pre=group("Before","pre"), post=group("After","post");
   if(pre)wrap.appendChild(pre);
   if(post)wrap.appendChild(post);
+  applyMoot();                 /* correct on first render, not just on change */
   return wrap;
 }
 
