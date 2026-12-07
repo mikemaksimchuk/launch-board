@@ -1912,6 +1912,21 @@ html[data-theme="dark"] .lbxevt{color:var(--text)}
 .lbxevbody .task{margin-bottom:5px}
 .lbxevtools{display:flex;gap:5px;flex:none}
 .lbxevempty{font-size:12.5px;color:var(--muted);padding:2px 2px 6px;font-style:italic}
+/* Trip prep. Sits at the top of the body, so it is hidden with the body
+   when the event is collapsed. */
+.lbxevprep{display:flex;flex-wrap:wrap;gap:6px 22px;padding:2px 2px 9px;
+  margin-bottom:8px;border-bottom:1px dashed var(--line)}
+.lbxevprepg{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lbxevprepl{font-size:11px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.04em;color:var(--muted);flex:none}
+.lbxevprepc{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;
+  cursor:pointer;white-space:nowrap}
+.lbxevprepc input{cursor:pointer;margin:0}
+.lbxevprepc:hover{color:var(--teal)}
+@media(max-width:620px){
+  .lbxevprep{gap:4px 0}
+  .lbxevprepg{align-items:flex-start;flex-direction:column;gap:4px}
+}
 .lbxdonewrap{margin-top:9px;border-top:1px dashed var(--line);padding-top:9px}
 .lbxdonewrap summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);padding:3px 0}
 .lbxdonewrap summary:hover{color:var(--teal)}
@@ -3292,6 +3307,62 @@ async function evFormSave(){
   say(EDITING?"Event updated":"Event added");
 }
 
+/* ---------------------------------------------------------------
+   Trip prep checklist.
+
+   Lives on the event record (ev.prep) so it rides META.events into the
+   sync payload and the backups, exactly like the event's own title and
+   dates. Only TRUE values are stored — an unticked box deletes its key
+   rather than writing false, which keeps the synced blob small.
+
+   Rendered inside .lbxevbody on purpose, never in .lbxevh, so it is
+   invisible while the event is collapsed.
+
+   NOTE: events merge whole-record newest-wins, so a tick here stamps
+   ev.touched just as an edit to the title would. Two devices changing
+   DIFFERENT boxes on the same event between syncs is still last-write-
+   wins on the whole record — the same rule the title and dates already
+   live under, not a new hazard introduced here.
+   --------------------------------------------------------------- */
+var EVPREP=[
+  ["car",     "Rental car needed",         "pre"],
+  ["hotel",   "Hotel needed",              "pre"],
+  ["wrike",   "Wrike request completed",   "pre"],
+  ["nowrike", "Wrike not needed",          "pre"],
+  ["post",    "Post-trip Wrike completed", "post"]
+];
+function evPrepBox(ev){
+  if(!ev.prep||typeof ev.prep!=="object"||Array.isArray(ev.prep))ev.prep={};
+  var wrap=E("div","lbxevprep");
+  function group(label,which){
+    var items=EVPREP.filter(function(p){return p[2]===which});
+    if(!items.length)return null;
+    var g=E("div","lbxevprepg");
+    g.appendChild(E("span","lbxevprepl",label));
+    items.forEach(function(p){
+      var lab=E("label","lbxevprepc");
+      var cb=document.createElement("input");
+      cb.type="checkbox";
+      cb.checked=!!ev.prep[p[0]];
+      cb.setAttribute("aria-label",p[1]+" — "+(ev.title||"this event"));
+      cb.onclick=function(e){ e.stopPropagation() };
+      cb.onchange=async function(){
+        if(cb.checked)ev.prep[p[0]]=true; else delete ev.prep[p[0]];
+        ev.touched=lbxNow();
+        try{ if(typeof save==="function")await save(); }catch(e){}
+      };
+      lab.appendChild(cb);
+      lab.appendChild(E("span",null,p[1]));
+      g.appendChild(lab);
+    });
+    return g;
+  }
+  var pre=group("Before","pre"), post=group("After","post");
+  if(pre)wrap.appendChild(pre);
+  if(post)wrap.appendChild(post);
+  return wrap;
+}
+
 function evRow(ev,idx){
   var box=E("div","lbxev "+MVCLASS[idx%4]+(evIsPast(ev)?" past":""));
   box.setAttribute("data-evid",ev.id);
@@ -3330,6 +3401,7 @@ function evRow(ev,idx){
 
   if(open){
     var body=E("div","lbxevbody");
+    body.appendChild(evPrepBox(ev));   /* first thing under the title, body-only */
     if(!open_.length&&!done_.length){
       body.appendChild(E("p","lbxevempty",
         "Nothing tied to this event yet. Open any task and pick it in the Event field."));
