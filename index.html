@@ -3328,23 +3328,45 @@ async function evFormSave(){
    wins on the whole record — the same rule the title and dates already
    live under, not a new hazard introduced here.
 
-   Ticking "Wrike not needed" strikes out and disables the two boxes that
-   are ABOUT Wrike, and only those. "Rental car" and "Hotel" are travel
-   logistics with no bearing on whether a Wrike request is required, so
-   they stay live. The 4th column below is what marks a box as moot.
+   Ticking "Wrike not needed" strikes out and disables every other box.
+   The Wrike request is HOW travel is requested here, so if there is no
+   Wrike request there is no rental car and no hotel either — the whole
+   checklist is moot, not just the Wrike-named rows. The 4th column
+   below marks which boxes that kills; "Wrike not needed" itself is the
+   only one left live, so it can be switched back off.
+
+   Mileage and hours are the exception: they are recorded whether or not
+   a Wrike request was raised, so no-Wrike does not touch them. Mileage
+   has a rule of its own — a rental car means the miles are not yours to
+   claim, so booking one strikes it.
+
+   The two rules meet when no-Wrike and rental car are both set. A car
+   that cannot be requested is not a booked car, so a struck car strikes
+   nothing: mileage stays live, which is right, because that is exactly
+   the trip where you drove yourself.
 
    Striking a box does NOT clear its stored value: untick "Wrike not
    needed" and whatever was ticked before comes back. Discarding it
    silently would lose a fact the user entered.
    --------------------------------------------------------------- */
 var EVPREP=[
-  /*  key        label                        group   moot when no-Wrike */
-  ["car",     "Rental car needed",         "pre",  false],
-  ["hotel",   "Hotel needed",              "pre",  false],
+  /*  key        label                        group   dies with no-Wrike */
+  ["car",     "Rental car needed",         "pre",  true ],
+  ["hotel",   "Hotel needed",              "pre",  true ],
   ["wrike",   "Wrike request completed",   "pre",  true ],
   ["nowrike", "Wrike not needed",          "pre",  false],
-  ["post",    "Post-trip Wrike completed", "post", true ]
+  ["post",    "Post-trip Wrike completed", "post", true ],
+  ["miles",   "Mileage recorded",          "post", false],
+  ["hours",   "Hours recorded",            "post", false]
 ];
+/* Returns why a box is moot, or "" when it is live. The string doubles
+   as the tooltip, so the reason is never left for the user to guess. */
+function evPrepMoot(ev,p){
+  var noWrike=!!ev.prep.nowrike;
+  if(p[3]&&noWrike)return "No Wrike request is needed for this trip";
+  if(p[0]==="miles"&&!!ev.prep.car&&!noWrike)return "A rental car is booked — the miles are not yours to claim";
+  return "";
+}
 function evPrepBox(ev){
   if(!ev.prep||typeof ev.prep!=="object"||Array.isArray(ev.prep))ev.prep={};
   var wrap=E("div","lbxevprep"), reg=Object.create(null);
@@ -3352,13 +3374,12 @@ function evPrepBox(ev){
   /* Applied in place rather than by redrawing, so ticking a box cannot
      scroll the page or collapse the event under the pointer. */
   function applyMoot(){
-    var off=!!ev.prep.nowrike;
     EVPREP.forEach(function(p){
-      if(!p[3])return;
       var r=reg[p[0]]; if(!r)return;
-      if(off)r.lab.classList.add("moot"); else r.lab.classList.remove("moot");
-      r.cb.disabled=off;
-      r.lab.title=off?"Not needed — “Wrike not needed” is ticked":"";
+      var why=evPrepMoot(ev,p);
+      if(why)r.lab.classList.add("moot"); else r.lab.classList.remove("moot");
+      r.cb.disabled=!!why;
+      r.lab.title=why;
     });
   }
 
@@ -3377,7 +3398,8 @@ function evPrepBox(ev){
       cb.onchange=async function(){
         if(cb.checked)ev.prep[p[0]]=true; else delete ev.prep[p[0]];
         ev.touched=lbxNow();
-        if(p[0]==="nowrike")applyMoot();
+        /* nowrike governs most boxes, car governs mileage */
+        if(p[0]==="nowrike"||p[0]==="car")applyMoot();
         try{ if(typeof save==="function")await save(); }catch(e){}
       };
       lab.appendChild(cb);
