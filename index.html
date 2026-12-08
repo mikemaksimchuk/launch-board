@@ -1914,11 +1914,16 @@ html[data-theme="dark"] .lbxevt{color:var(--text)}
 .lbxevempty{font-size:12.5px;color:var(--muted);padding:2px 2px 6px;font-style:italic}
 /* Trip prep. Sits at the top of the body, so it is hidden with the body
    when the event is collapsed. */
-.lbxevprep{display:flex;flex-wrap:wrap;gap:6px 22px;padding:2px 2px 9px;
+/* One group per line. Column, not wrap, so Before / Logistics / After
+   each get their own row whatever the width and never run together. */
+.lbxevprep{display:flex;flex-direction:column;gap:5px;padding:2px 2px 9px;
   margin-bottom:8px;border-bottom:1px dashed var(--line)}
 .lbxevprepg{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* min-width sized to the longest label ("Logistics") so the first
+   checkbox on every row starts at the same x and the rows read as a
+   column rather than three ragged lines. */
 .lbxevprepl{font-size:11px;font-weight:700;text-transform:uppercase;
-  letter-spacing:.04em;color:var(--muted);flex:none}
+  letter-spacing:.04em;color:var(--muted);flex:none;min-width:78px}
 .lbxevprepc{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;
   cursor:pointer;white-space:nowrap}
 .lbxevprepc input{cursor:pointer;margin:0}
@@ -1928,8 +1933,11 @@ html[data-theme="dark"] .lbxevt{color:var(--text)}
 .lbxevprepc.moot:hover{color:var(--muted)}
 .lbxevprepc.moot input{cursor:not-allowed}
 @media(max-width:620px){
-  .lbxevprep{gap:4px 0}
+  /* On a phone the label goes above its boxes, so the alignment
+     min-width would only waste a line's worth of width. */
+  .lbxevprep{gap:9px}
   .lbxevprepg{align-items:flex-start;flex-direction:column;gap:4px}
+  .lbxevprepl{min-width:0}
 }
 .lbxdonewrap{margin-top:9px;border-top:1px dashed var(--line);padding-top:9px}
 .lbxdonewrap summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);padding:3px 0}
@@ -3355,10 +3363,18 @@ var EVPREP=[
   ["hotel",   "Hotel needed",              "pre",  true ],
   ["wrike",   "Wrike request completed",   "pre",  true ],
   ["nowrike", "Wrike not needed",          "pre",  false],
+  ["reg",     "Registration complete",     "log",  false],
+  ["rfp",     "RFP submitted",             "log",  false],
+  ["cal",     "Added to calendar(s)",      "log",  false],
   ["post",    "Post-trip Wrike completed", "post", true ],
   ["miles",   "Mileage recorded",          "post", false],
   ["hours",   "Hours recorded",            "post", false]
 ];
+/* Rendered in this order. Logistics sits between the two time phases
+   because registration, an RFP and a calendar entry all happen before
+   the event — putting them after the post-trip row would read wrong.
+   Reorder this list to move a group; nothing else depends on it. */
+var EVPREPG=[["pre","Before"],["log","Logistics"],["post","After"]];
 /* Returns why a box is moot, or "" when it is live. The string doubles
    as the tooltip, so the reason is never left for the user to guess. */
 function evPrepMoot(ev,p){
@@ -3409,9 +3425,10 @@ function evPrepBox(ev){
     });
     return g;
   }
-  var pre=group("Before","pre"), post=group("After","post");
-  if(pre)wrap.appendChild(pre);
-  if(post)wrap.appendChild(post);
+  EVPREPG.forEach(function(g){
+    var el=group(g[1],g[0]);
+    if(el)wrap.appendChild(el);
+  });
   applyMoot();                 /* correct on first render, not just on change */
   return wrap;
 }
